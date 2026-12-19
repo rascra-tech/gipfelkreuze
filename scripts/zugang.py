@@ -6,7 +6,7 @@ Ergebnis: site/data/zugang.json (bestehende Einträge anderer Gruppen bleiben er
 
 Aufruf:
   python -I -X utf8 scripts/zugang.py --pbf alps-latest.osm.pbf --gruppe "Chiemgauer Alpen" --dem D:/data/dem
-         [--max-h 6]
+         [--max-h 10]
 
 Verfahren (Testfassung, zuerst für eine Gruppe von Hand prüfen):
 - Wegenetz und Straßen aus dem Geofabrik-Auszug (pyosmium, Knotenkoordinaten über einen Index auf der Festplatte).
@@ -372,7 +372,7 @@ def main():
     ap.add_argument("--pbf", required=True)
     ap.add_argument("--gruppe", required=True)
     ap.add_argument("--dem", default="dem")
-    ap.add_argument("--max-h", type=float, default=6.0, help="längste Gehzeit, die noch gesucht wird")
+    ap.add_argument("--max-h", type=float, default=10.0, help="längste Gehzeit, die noch gesucht wird (10 h, damit lange Touren wie der Watzmann dabei sind)")
     ap.add_argument("--idx", default=None, help="Datei für den Knotenindex (mehrere GB) – nur für große Auszüge; ohne Angabe im Arbeitsspeicher")
     ap.add_argument("--out", default=str(DATA / "zugang.json"))
     ap.add_argument("--cache", default=None, help="eingelesene OSM-Daten hier zwischenspeichern (Tests)")
