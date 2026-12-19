@@ -14,6 +14,35 @@ const argOf = k => { const i = process.argv.indexOf(k); return i > 0 ? process.a
 const entries = new Map();
 let bbox = GROUPS[0].slice(1), source;
 
+// Steckbrief: Angaben zum Kreuz aus den OSM-Tags von Gipfel und Kreuz-Objekt → site/data/steckbrief.json
+// { "<Eintrags-Id>": { "start_date": "1983", "material": "wood", … } }, fehlende Angaben werden weggelassen.
+const SB_KEYS = ['start_date', 'material', 'height', 'inscription', 'operator', 'description', 'summit:register',
+  'image', 'wikimedia_commons', 'wikidata', 'website', 'subject:wikidata', 'memorial', 'religion', 'denomination'];
+function writeSteckbrief(elements) {
+  const tagsOf = new Map(elements.map(el => [el.type + '/' + el.id, el.tags || {}]));
+  const out = {};
+  const pick = (t, isPeak) => {
+    const r = {};
+    for (const [k, v] of Object.entries(t)) {
+      if (k.startsWith('summit:cross:')) r[k.slice(13)] = v;               // z. B. summit:cross:material
+      else if (SB_KEYS.includes(k)) {
+        if (isPeak && ['description', 'image', 'wikimedia_commons', 'wikidata', 'website', 'start_date', 'height', 'material', 'operator'].includes(k)) continue;
+        r[k] = v;                                                              // diese gehören am Gipfel zum Berg, nicht zum Kreuz
+      }
+    }
+    return r;
+  };
+  for (const en of entries.values()) {
+    const peakTags = en.id === en.crossId ? {} : tagsOf.get(en.id) || {};
+    const crossTags = en.crossId ? tagsOf.get(en.crossId) || {} : {};
+    const sb = { ...pick(peakTags, true), ...pick(crossTags, false) };
+    for (const k of Object.keys(sb)) if (String(sb[k]).length > 300) sb[k] = String(sb[k]).slice(0, 300) + '…';
+    if (Object.keys(sb).length) out[en.id] = sb;
+  }
+  writeFileSync(new URL('../site/data/steckbrief.json', import.meta.url), JSON.stringify({ updated: new Date().toISOString(), items: out }));
+  console.log(`Steckbrief: ${Object.keys(out).length} Einträge mit Angaben`);
+}
+
 if (argOf('--from-file')) {
   const file = argOf('--from-file');
   const { elements, source: pbf } = JSON.parse(readFileSync(file, 'utf8'));
@@ -21,6 +50,7 @@ if (argOf('--from-file')) {
   mergeElements(entries, elements, DEFAULTS);
   source = 'Geofabrik-Auszug ' + (pbf || file).split(/[\\/]/).pop();
   console.log(`${elements.length} Elemente → ${entries.size} Gipfelkreuze (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  writeSteckbrief(elements);
 } else if (argOf('--bbox')) {
   bbox = argOf('--bbox').split(',').map(Number);
   const els = await overpass(buildQuery(bbox.join(','), DEFAULTS),

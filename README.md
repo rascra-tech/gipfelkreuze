@@ -25,7 +25,22 @@ Zusammen rund 4.840 Gipfelkreuze, davon gut 330 nicht in OSM (Häkchen „nur �
 5. `scripts/update_bev.py` → `site/data/bev.geojson` (nur bei neuem Stichtag)
 6. `scripts/update_wikidata.mjs` → `site/data/wikidata.geojson`
 7. `scripts/update_commons.py …` → `site/data/commons.geojson` (Commons-API + Gipfel aus Schritt 2)
-8. Daten committen, Seite auf GitHub Pages veröffentlichen.
+8. `scripts/find_new.mjs …` → `site/data/kandidaten.json`: neue Gipfelkreuze der letzten 14 Tage (OSM-Unterschied, Wikidata, Google News, Bluesky) – nur Kandidaten zur Prüfung
+9. Daten committen, Seite auf GitHub Pages veröffentlichen.
+
+Schritt 3 schreibt zusätzlich `site/data/steckbrief.json` (Errichtung, Material, Höhe, Inschrift, Gipfelbuch … aus den OSM-Tags).
+
+## Neue Kreuze bestätigen (`.github/workflows/bestaetigen.yml`)
+
+Im Reiter „Neu gefunden“ öffnet „Bestätigen“ bzw. „Eigenen Fund melden“ ein vorausgefülltes Issue. Nur Issues des Repository-Besitzers werden übernommen: `scripts/confirm_issue.mjs` schreibt das Kreuz nach `site/data/bestaetigt.geojson` (Quelle 8 „Bestätigt“), schließt das Issue und veröffentlicht die Seite neu (`update.yml` mit `nur_seite`).
+
+## Erreichbarkeit (`scripts/zugang.py`, je Gruppe)
+
+Beste Parkplätze (OSM `amenity=parking`, öffentlich, an einer Autostraße), Fußweg mit Gehzeit nach der Alpenvereinsformel (Höhen: Copernicus DEM GLO-30), Schwierigkeit (`sac_scale`), Klettersteig → `site/data/zugang.json`. Die Fahrzeit rechnet die Seite bei Bedarf ab einem eingegebenen Ort (nichts davon wird gespeichert).
+
+```
+python -I -X utf8 scripts/zugang.py --pbf alps.osm.pbf --gruppe "Chiemgauer Alpen" --dem dem
+```
 
 Schlägt ein Schritt fehl, bleibt die letzte Version dieser Quelle erhalten.
 
@@ -43,6 +58,9 @@ Früher wurden die OSM-Daten über 84 Overpass-Kacheln abgefragt. Das dauerte ~1
 | `scripts/update_bev.py` | BEV → `site/data/bev.geojson` |
 | `scripts/update_wikidata.mjs` | Wikidata → `site/data/wikidata.geojson` |
 | `scripts/update_commons.py` | Wikimedia Commons → `site/data/commons.geojson` |
+| `scripts/find_new.mjs` | Neue Gipfelkreuze suchen → `site/data/kandidaten.json` |
+| `scripts/confirm_issue.mjs` | Bestätigtes Kreuz aus einem Issue → `site/data/bestaetigt.geojson` |
+| `scripts/zugang.py` | Parkplatz, Weg, Geh- und Fahrzeit → `site/data/zugang.json` |
 
 ## Anpassen
 
@@ -66,4 +84,4 @@ python -m http.server -d site      # dann http://localhost:8000
 
 ## Lizenzen
 
-Daten: © OpenStreetMap-Mitwirkende (ODbL) · © BEV (CC BY 4.0) · Wikidata (CC0) · © Bayerische Vermessungsverwaltung – www.geodaten.bayern.de (CC BY 4.0) · Wikimedia Commons (nur Aufnahmeort und Link; die Fotos stehen unter ihren eigenen freien Lizenzen). Die zusammengeführte Liste fällt wegen der OSM-Daten unter die ODbL.
+Daten: © OpenStreetMap-Mitwirkende (ODbL) · © BEV (CC BY 4.0) · Wikidata (CC0) · © Bayerische Vermessungsverwaltung – www.geodaten.bayern.de (CC BY 4.0) · Wikimedia Commons (nur Aufnahmeort und Link; die Fotos stehen unter ihren eigenen freien Lizenzen) · Höhen: Copernicus DEM GLO-30 © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt unter COPERNICUS von der Europäischen Union und der ESA. Die zusammengeführte Liste fällt wegen der OSM-Daten unter die ODbL.

@@ -75,7 +75,27 @@ def main(src, dst):
     print(f"Fertig: {len(out)} Elemente → {dst} ({time.time() - t0:.0f} s)")
 
 
+def places(src, dst):
+    """Orte (Stadt, Markt, Dorf, Weiler) mit Namen – für find_new.py: Gipfel gleichen Namens unterscheiden."""
+    t0, out = time.time(), []
+    fp = (osmium.FileProcessor(src, osmium.osm.NODE)
+          .with_filter(osmium.filter.TagFilter(("place", "city"), ("place", "town"), ("place", "village"),
+                                               ("place", "hamlet"), ("place", "municipality"))))
+    for o in fp:
+        name = o.tags.get("name")
+        lat, lon = o.location.lat, o.location.lon
+        # etwas über die Ostalpen hinaus, damit Talorte am Rand mitkommen
+        if name and S - 0.3 <= lat <= N + 0.3 and W - 0.3 <= lon <= E + 0.3:
+            out.append([name, round(lat, 5), round(lon, 5), o.tags.get("place")])
+    with open(dst, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False)
+    print(f"Orte: {len(out)} → {dst} ({time.time() - t0:.0f} s)")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    # python extract_osm.py <pbf> <elements.json> [<orte.json>]
+    if len(sys.argv) not in (3, 4):
         raise SystemExit(__doc__)
     main(sys.argv[1], sys.argv[2])
+    if len(sys.argv) == 4:
+        places(sys.argv[1], sys.argv[3])

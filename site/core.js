@@ -50,9 +50,9 @@ export const GROUPS = [
 export const DEFAULTS = { radius: 150, minEleFree: 1200 };
 
 // Quellen-Kennungen
-export const SRC = { TAG: 1, NEAR: 2, FREE: 3, BEV: 4, WD: 5, BY: 6, CM: 7 };
-export const SRC_LABEL = { 1: 'Kreuz-Tag', 2: 'Kreuz-Punkt', 3: 'ohne Gipfel', 4: 'BEV', 5: 'Wikidata', 6: 'Bayern', 7: 'Commons' };
-export const SRC_COLOR = { 1: '#1f7a4d', 2: '#d08a1e', 3: '#7b6fb0', 4: '#2563a8', 5: '#a3366f', 6: '#0f766e', 7: '#475569' };
+export const SRC = { TAG: 1, NEAR: 2, FREE: 3, BEV: 4, WD: 5, BY: 6, CM: 7, OWN: 8 };
+export const SRC_LABEL = { 1: 'Kreuz-Tag', 2: 'Kreuz-Punkt', 3: 'ohne Gipfel', 4: 'BEV', 5: 'Wikidata', 6: 'Bayern', 7: 'Commons', 8: 'Bestätigt' };
+export const SRC_COLOR = { 1: '#1f7a4d', 2: '#d08a1e', 3: '#7b6fb0', 4: '#2563a8', 5: '#a3366f', 6: '#0f766e', 7: '#475569', 8: '#c2410c' };
 export const OSM_SRC = [SRC.TAG, SRC.NEAR, SRC.FREE];
 
 export const SERVERS = [
@@ -216,8 +216,8 @@ export function mergeElements(entries, els, opt = DEFAULTS) {
 // Liegt ein Eintrag näher als `radius`, bekommt er die Quelle dazu; sonst wird ein neuer Eintrag angelegt.
 // Properties: name, ele, optional year (Errichtungsjahr), wikidata (Q-Nummer), wikipedia ("de:Titel"),
 // commons (Dateiname eines Fotos auf Wikimedia Commons).
-const PREFIX = { [SRC.BEV]: 'bev/', [SRC.WD]: 'wd/', [SRC.BY]: 'by/', [SRC.CM]: 'cm/' };
-const FALLBACK = { [SRC.BEV]: 'Gipfelkreuz (BEV)', [SRC.WD]: 'Gipfelkreuz (Wikidata)', [SRC.BY]: 'Gipfelkreuz (Bayern)', [SRC.CM]: 'Gipfelkreuz (Commons)' };
+const PREFIX = { [SRC.BEV]: 'bev/', [SRC.WD]: 'wd/', [SRC.BY]: 'by/', [SRC.CM]: 'cm/', [SRC.OWN]: 'own/' };
+const FALLBACK = { [SRC.BEV]: 'Gipfelkreuz (BEV)', [SRC.WD]: 'Gipfelkreuz (Wikidata)', [SRC.BY]: 'Gipfelkreuz (Bayern)', [SRC.CM]: 'Gipfelkreuz (Commons)', [SRC.OWN]: 'Gipfelkreuz (bestätigt)' };
 export function mergePoints(entries, features, src, radius = 250) {
   let matched = 0, added = 0;
   const list = [...entries.values()];

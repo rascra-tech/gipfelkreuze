@@ -1,0 +1,87 @@
+name: Erreichbarkeit berechnen (je Gebirgsgruppe)
+
+# Von Hand starten: Actions → „Erreichbarkeit berechnen“ → Run workflow → Gruppe eintragen.
+# „alle“ rechnet alle Gruppen nacheinander (dauert lange; Zeitlimit beachten).
+on:
+  workflow_dispatch:
+    inputs:
+      gruppe:
+        description: 'Gebirgsgruppe wie im Auswahlfeld, z. B. Chiemgauer Alpen – oder: alle'
+        default: 'Chiemgauer Alpen'
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: zugang
+  cancel-in-progress: false
+
+jobs:
+  rechnen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Programme
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          pip install osmium numpy scipy tifffile imagecodecs
+
+      - name: Höhenmodell aus dem Zwischenspeicher
+        uses: actions/cache@v4
+        with:
+          path: dem
+          key: copernicus-dem-glo30-${{ github.run_id }}
+          restore-keys: copernicus-dem-glo30-
+
+      - name: OSM-Auszug Alpen laden (Geofabrik, ~2,3 GB)
+        timeout-minutes: 80
+        run: curl -sSfL --retry 3 --retry-delay 60 --retry-all-errors --connect-timeout 30 --speed-limit 200000 --speed-time 120 --max-time 1500 -A gipfelkreuze-uebersicht -o /tmp/alps.osm.pbf https://download.geofabrik.de/europe/alps-latest.osm.pbf
+
+      - name: Rechnen
+        env:
+          GRUPPE: ${{ inputs.gruppe }}
+        run: |
+          if [ "$GRUPPE" = "alle" ]; then
+            python scripts/zugang.py --list-groups > /tmp/gruppen.txt
+          else
+            echo "$GRUPPE" > /tmp/gruppen.txt
+          fi
+          FEHLER=""
+          while IFS= read -r G; do
+            echo "::group::$G"
+            BB=$(python scripts/zugang.py --pbf /tmp/alps.osm.pbf --gruppe "$G" --print-bbox)
+            osmium extract -b "$BB" --strategy complete_ways -O -o /tmp/teil.osm.pbf /tmp/alps.osm.pbf
+            ls -lh /tmp/teil.osm.pbf; df -h /tmp | tail -1
+            # Knotenindex im Arbeitsspeicher (kein --idx): eine Indexdatei füllte am 19.12. die Platte
+            python -X utf8 -u scripts/zugang.py --pbf /tmp/teil.osm.pbf --gruppe "$G" --dem dem || { echo "::error::Fehler bei $G"; FEHLER="$FEHLER $G;"; }
+            echo "::endgroup::"
+          done < /tmp/gruppen.txt
+          echo "FEHLER=$FEHLER" >> "$GITHUB_ENV"
+
+      - name: Ins Repository übernehmen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data/zugang.json
+          git diff --cached --quiet || git commit -m "Erreichbarkeit: ${{ inputs.gruppe }}"
+          git pull --rebase
+          git push
+
+      - name: Seite neu veröffentlichen (ohne Datenlauf)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run update.yml -f nur_seite=true
+
+      - name: Fehler melden
+        if: env.FEHLER != ''
+        run: |
+          echo "::error::Keine Daten für:$FEHLER"
+          exit 1

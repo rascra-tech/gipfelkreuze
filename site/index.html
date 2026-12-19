@@ -38,7 +38,22 @@
   .legend { font-size:12px; color:var(--mute); margin:6px 0; }
   .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin:0 4px 0 10px; vertical-align:middle; }
   footer { color:var(--mute); font-size:11.5px; margin:0 0 30px; }
-  @media (max-width:640px) { .hide-sm { display:none; } #map { height:320px; } }
+  .tabs { display:flex; gap:4px; margin:10px 0 0; border-bottom:1px solid var(--line); }
+  .tabs button { background:none; color:var(--mute); border:none; border-bottom:2px solid transparent; border-radius:0; padding:8px 12px; }
+  .tabs button.on { color:var(--ink); border-bottom-color:var(--acc); font-weight:600; }
+  .tab[hidden] { display:none; }
+  tr.sb td { background:#faf9f6; font-size:13px; }
+  .sbgrid { display:grid; grid-template-columns:max-content 1fr; gap:2px 12px; }
+  .sbgrid dt { color:var(--mute); } .sbgrid dd { margin:0; }
+  .cand { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:9px 12px; margin:8px 0; }
+  .cand .t { font-weight:600; } .cand .m { color:var(--mute); font-size:12px; }
+  .pill { display:inline-block; font-size:11px; padding:1px 7px; border-radius:9px; margin-right:4px; background:#efece6; }
+  .pill.neu { background:#fde7d9; color:#9a3412; } .pill.bekannt { background:#e3f1e8; color:#1f7a4d; }
+  .opt { margin:4px 0 0 0; font-size:13px; }
+  .opt button { padding:2px 8px; font-size:12px; margin-left:6px; }
+  #mapNeu { height:360px; border-radius:12px; margin-top:8px; }
+  .hint { font-size:12.5px; color:var(--mute); }
+  @media (max-width:640px) { .hide-sm { display:none; } #map { height:320px; } #mapNeu { height:280px; } }
 </style>
 </head>
 <body>
@@ -46,6 +61,52 @@
   <h1>Gipfelkreuze <span id="regionTitle">Kaisergebirge</span></h1>
   <div class="sub" id="dataInfo">Lade Daten …</div>
 
+  <div class="tabs">
+    <button class="on" data-tab="tabListe">Karte &amp; Liste</button>
+    <button data-tab="tabNeu">Neu gefunden <span id="neuCount"></span></button>
+  </div>
+
+  <div class="tab" id="tabNeu" hidden>
+    <p class="hint">Jede Woche durchsucht ein Skript Nachrichten (Google News), Bluesky, Wikidata und neue Einträge in OpenStreetMap
+      nach neu errichteten oder erneuerten Gipfelkreuzen. Das sind nur <b>Kandidaten</b>: Gipfelname und Ort sind per Stichwortsuche
+      erraten und können falsch sein. <b>Bestätigen</b> öffnet ein vorausgefülltes GitHub-Issue; nach dem Absenden kommt das Kreuz
+      als Quelle „Bestätigt“ auf die Karte (nur für den Besitzer des Repositorys).</p>
+    <div class="controls">
+      <label>Status <select id="neuStatus">
+        <option value="neu">neu (nicht im Bestand)</option>
+        <option value="alle">alle</option>
+        <option value="schon bekannt">schon bekannt</option>
+        <option value="nicht zugeordnet">Gipfel nicht erkannt</option>
+      </select></label>
+      <label>Art <select id="neuArt">
+        <option value="">alle</option><option value="erstmals">erstmals</option>
+        <option value="erneuert">erneuert</option><option value="unklar">unklar</option>
+      </select></label>
+      <label>Quelle <select id="neuQuelle">
+        <option value="">alle</option><option value="news">Nachrichten</option><option value="osm">OSM neu</option>
+        <option value="wikidata">Wikidata</option><option value="bluesky">Bluesky</option>
+      </select></label>
+      <button class="sec" id="meldenBtn">Eigenen Fund melden</button>
+    </div>
+    <div id="meldenBox" class="cand" hidden>
+      <b>Eigenen Fund melden</b>
+      <div class="hint">Auf die Karte unten klicken, um die Stelle zu setzen (oder Koordinaten eintragen).</div>
+      <div class="controls">
+        <label>Gipfel <input id="mName" placeholder="z. B. Bauernwand"></label>
+        <label>Breite <input class="num" id="mLat"></label>
+        <label>Länge <input class="num" id="mLon"></label>
+        <label>Höhe (m) <input class="num" id="mEle"></label>
+        <label>Art <select id="mArt"><option>erneuert</option><option>erstmals</option><option>unklar</option></select></label>
+        <label>Notiz / Link <input id="mNotiz" style="width:260px"></label>
+        <button id="mSend">Als Issue öffnen</button>
+      </div>
+    </div>
+    <div id="neuInfo" class="hint"></div>
+    <div id="mapNeu"></div>
+    <div id="neuList"></div>
+  </div>
+
+  <div class="tab" id="tabListe">
   <div class="controls">
     <label>Gebirgsgruppe <select id="preset"></select></label>
     <label>Filter <input id="filter" placeholder="Name …"></label>
@@ -61,9 +122,35 @@
       <label class="chk"><input type="checkbox" class="q" value="5" checked>Wikidata</label>
       <label class="chk"><input type="checkbox" class="q" value="6" checked>Bayern (LDBV)</label>
       <label class="chk"><input type="checkbox" class="q" value="7" checked>Commons (Foto vom Gipfel)</label>
+      <label class="chk"><input type="checkbox" class="q" value="8" checked>Bestätigt (eigene Prüfung)</label>
     </fieldset>
     <label class="chk"><input type="checkbox" id="onlyBev">nur „fehlt in OSM“</label>
   </div>
+  <details id="zugBox">
+    <summary>Erreichbarkeit (Parkplatz, Gehzeit, Fahrzeit) <span id="zugInfo"></span></summary>
+    <div class="controls">
+      <label>Start <select id="zStart"></select></label>
+      <label>oder Ort eingeben <input id="zOrt" placeholder="z. B. Rosenheim" style="width:150px"></label>
+      <button class="sec" id="zOrtBtn">Suchen</button>
+      <button class="sec" id="zGps">Mein Standort</button>
+      <button class="sec" id="zExakt" disabled>Fahrzeiten genau</button>
+      <label>max. Fahrzeit (min) <input class="num" id="zFahr"></label>
+      <label>max. Gehzeit (min) <input class="num" id="zGeh"></label>
+      <label>max. Höhenmeter <input class="num" id="zHm"></label>
+      <label>max. Schwierigkeit <select id="zSac"><option value="">alle</option><option value="1">T1</option><option value="2">T2</option>
+        <option value="3">T3</option><option value="4">T4</option><option value="5">T5</option></select></label>
+      <label class="chk"><input type="checkbox" id="zKs">ohne Klettersteig</label>
+      <label class="chk"><input type="checkbox" id="zNur">nur mit Zugangsdaten</label>
+      <label>Sortierung <select id="zSort"><option value="">wie Tabelle</option><option value="gesamt">Gesamtzeit</option>
+        <option value="fahr">Fahrzeit</option><option value="geh">Gehzeit</option><option value="luft">Luftlinie</option></select></label>
+    </div>
+    <div class="hint" id="zOrtInfo"></div>
+    <div class="hint">Gehzeit nach der Alpenvereinsformel aus OSM-Wegen und Copernicus-Höhenmodell, Fahrzeit ohne Verkehr.
+      Richtwerte – Weg, Parkplatz und Sperren vor Ort prüfen. Bei einem eingegebenen Ort oder
+      „Mein Standort“ ist sie zuerst nur geschätzt (Luftlinie × 1,4 bei 60 km/h, „ca.“); „Fahrzeiten genau“ rechnet sie für die angezeigten
+      Kreuze über den öffentlichen OSRM-Server (Ortsname geht an nominatim.openstreetmap.org, Koordinaten an router.project-osrm.org).
+      Kartenfarben bei gewählter Sortierung: grün bis 2 h, gelb bis 4 h, rot darüber (Gesamtzeit).</div>
+  </details>
 
   <details>
     <summary>Live-Abfrage & eigener Bereich</summary>
@@ -87,12 +174,14 @@
   <table>
     <thead><tr>
       <th data-k="name">Gipfel</th><th data-k="ele" class="num">Höhe</th>
-      <th data-k="group" class="hide-sm">Gruppe (ca.)</th><th data-k="src">Quelle</th><th class="hide-sm">Links</th>
+      <th data-k="group" class="hide-sm">Gruppe (ca.)</th><th data-k="src">Quelle</th><th class="zcol">Zugang</th><th class="hide-sm">Links</th>
     </tr></thead>
     <tbody id="rows"></tbody>
   </table>
   <div class="more"><button class="sec" id="moreBtn" style="display:none">Mehr anzeigen</button></div>
+  </div>
   <footer>Daten: © OpenStreetMap-Mitwirkende (ODbL) · Gipfelkreuze Österreich: © BEV – Bundesamt für Eich- und Vermessungswesen (CC BY 4.0) · Wikidata (CC0) · Bayern: © Bayerische Vermessungsverwaltung – <a href="https://geodaten.bayern.de" target="_blank">www.geodaten.bayern.de</a> (CC BY 4.0), Gipfelkreuz = Kreuz ≤ 100 m neben einem OSM-Gipfel · Commons: Gipfelkreuz-Fotos auf <a href="https://commons.wikimedia.org/wiki/Category:Summit_crosses_by_country" target="_blank">Wikimedia Commons</a> (aufgenommen ≤ 100 m neben einem OSM-Gipfel; Fotos unter den jeweils angegebenen freien Lizenzen) ·
+    Bestätigt: von Hand geprüfte neue Kreuze (Reiter „Neu gefunden“) · Höhen für Gehzeiten: Copernicus DEM GLO-30 © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt unter COPERNICUS (EU, ESA) ·
     Karte: © OpenTopoMap (CC-BY-SA). Fehlt ein Kreuz? Am einfachsten in OSM mit <a href="https://streetcomplete.app/" target="_blank">StreetComplete</a> oder dem iD-Editor ergänzen.</footer>
 </div>
 <script type="module" src="app.js"></script>

@@ -1,0 +1,54 @@
+name: Gipfelkreuz bestätigen (aus Issue)
+
+# Die Seite öffnet ein vorausgefülltes Issue „Gipfelkreuz bestätigen: …“ oder „Gipfelkreuz melden: …“.
+# Nur Issues des Repository-Besitzers werden übernommen; alle anderen bleiben einfach offen.
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+jobs:
+  uebernehmen:
+    if: github.event.issue.user.login == github.repository_owner && startsWith(github.event.issue.title, 'Gipfelkreuz ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Eintrag übernehmen
+        id: neu
+        run: node scripts/confirm_issue.mjs
+
+      - name: Ins Repository übernehmen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data/bestaetigt.geojson
+          git commit -m "Gipfelkreuz bestätigt (#${{ github.event.issue.number }})"
+          git pull --rebase
+          git push
+
+      - name: Seite neu veröffentlichen (ohne Datenlauf)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run update.yml -f nur_seite=true
+
+      - name: Issue schließen
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MELDUNG: ${{ steps.neu.outputs.meldung }}
+        run: |
+          if [ -n "$MELDUNG" ]; then
+            gh issue close ${{ github.event.issue.number }} --comment "$MELDUNG"
+          else
+            gh issue comment ${{ github.event.issue.number }} --body "Übernahme fehlgeschlagen – siehe Actions-Protokoll."
+          fi

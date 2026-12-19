@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '23 2 * * 1'      # jeden Montag 02:23 UTC
   workflow_dispatch:           # manuell über „Run workflow“
+    inputs:
+      nur_seite:
+        description: 'Nur Seite veröffentlichen (ohne Datenlauf)'
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -19,7 +24,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      # Datenlauf bei Zeitplan und manuellem Start; nicht bei Push und nicht bei „nur Seite“
+      VOLL: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.nur_seite) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -32,53 +40,67 @@ jobs:
           python-version: '3.12'
 
       - name: Python-Pakete
+        if: env.VOLL == 'true'
         run: pip install pyproj osmium
 
+      - name: Vorigen OSM-Stand merken (für neue Kreuze)
+        if: env.VOLL == 'true'
+        run: cp site/data/osm.json /tmp/osm_prev.json || true
+
       # OSM: Geofabrik-Auszug der Alpen (statt Overpass – dort ~2,5 h und nicht für Automatik gedacht)
+      # 14.12.2026 hing der Download eine Stunde → abbrechen, wenn unter 200 kB/s über 2 min; höchstens 25 min je Versuch
       - name: OSM-Auszug Alpen laden (Geofabrik, ~2,3 GB)
         id: pbf
-        if: github.event_name != 'push'
+        if: env.VOLL == 'true'
         continue-on-error: true
-        run: curl -sSfL -A "gipfelkreuze-uebersicht (GitHub Action)" -o /tmp/alps.osm.pbf https://download.geofabrik.de/europe/alps-latest.osm.pbf
+        timeout-minutes: 80
+        run: curl -sSfL --retry 3 --retry-delay 60 --retry-all-errors --connect-timeout 30 --speed-limit 200000 --speed-time 120 --max-time 1500 -A "gipfelkreuze-uebersicht (GitHub Action)" -o /tmp/alps.osm.pbf https://download.geofabrik.de/europe/alps-latest.osm.pbf
 
-      - name: Gipfel und Kreuze aus dem Auszug filtern
+      - name: Gipfel, Kreuze und Orte aus dem Auszug filtern
         id: extract
-        if: github.event_name != 'push' && steps.pbf.outcome == 'success'
+        if: env.VOLL == 'true' && steps.pbf.outcome == 'success'
         continue-on-error: true
-        run: python scripts/extract_osm.py /tmp/alps.osm.pbf /tmp/osm_elements.json
+        run: python scripts/extract_osm.py /tmp/alps.osm.pbf /tmp/osm_elements.json /tmp/orte.json
 
-      - name: OSM-Gipfelkreuze ermitteln
-        if: github.event_name != 'push' && steps.extract.outcome == 'success'
+      - name: OSM-Gipfelkreuze ermitteln (mit Steckbrief)
+        if: env.VOLL == 'true' && steps.extract.outcome == 'success'
         continue-on-error: true        # bei Problemen bleibt die letzte Version
         run: node scripts/update_osm.mjs --from-file /tmp/osm_elements.json
 
       - name: Bayern-Gipfelkreuze (LDBV, Kreuz neben Gipfel)
-        if: github.event_name != 'push' && steps.extract.outcome == 'success'
+        if: env.VOLL == 'true' && steps.extract.outcome == 'success'
         continue-on-error: true
         run: python scripts/update_by.py /tmp/osm_elements.json
 
       - name: Commons-Gipfelkreuze (Foto ≤ 100 m neben Gipfel)
-        if: github.event_name != 'push' && steps.extract.outcome == 'success'
+        if: env.VOLL == 'true' && steps.extract.outcome == 'success'
         continue-on-error: true
         run: python scripts/update_commons.py /tmp/osm_elements.json
 
       - name: BEV-Gipfelkreuze aktualisieren
-        if: github.event_name != 'push'
+        if: env.VOLL == 'true'
         continue-on-error: true        # lädt nur neu, wenn es einen neuen Stichtag gibt
         run: python scripts/update_bev.py
 
       - name: Wikidata-Gipfelkreuze abfragen
-        if: github.event_name != 'push'
+        if: env.VOLL == 'true'
         continue-on-error: true
         run: node scripts/update_wikidata.mjs
 
+      - name: Neue Gipfelkreuze suchen (Kandidaten zur Prüfung)
+        if: env.VOLL == 'true' && steps.extract.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: node scripts/find_new.mjs --peaks /tmp/osm_elements.json --places /tmp/orte.json --prev /tmp/osm_prev.json
+
       - name: Neue Daten ins Repository übernehmen
-        if: github.event_name != 'push'
+        if: env.VOLL == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add site/data
           git diff --cached --quiet || git commit -m "Daten aktualisiert $(date -u +%F)"
+          git pull --rebase || true
           git push || true
 
       - uses: actions/upload-pages-artifact@v3
